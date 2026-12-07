@@ -1,5 +1,5 @@
 /* Play Music: guarda a "casca" do app para abrir rápido e sem tela branca. */
-var CACHE = "play-music-v2";
+var CACHE = "play-music-v3";
 var CASCA = ["./", "index.html", "manifest.webmanifest", "radios.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", function (e) {

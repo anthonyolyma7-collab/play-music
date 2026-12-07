@@ -89,6 +89,7 @@ button{cursor:pointer}
 .fav svg{width:22px;height:22px}
 .fav:disabled{opacity:.4;cursor:default}
 .aviso{background:var(--painel);border-radius:14px;padding:20px 18px;color:var(--suave)}
+.diag{margin:0;background:var(--painel);border-radius:14px;padding:14px;font-size:12px;line-height:1.5;color:var(--texto);white-space:pre-wrap;word-break:break-word;overflow-x:auto}
 
 /* Player */
 .player{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--painel-2);border-top:1px solid var(--linha);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
@@ -132,6 +133,7 @@ button{cursor:pointer}
         <div class="titulo"><h2>Escolha um estilo</h2></div>
         <div class="estilos" id="estilos"></div>
         <p class="nota">Toque em um estilo e a música começa. Os botões do player trocam para outra seleção do mesmo estilo.</p>
+        <p class="nota">Versão 5</p>
       </div>
 
       <div id="blocoResultados" class="bloco" hidden>
@@ -140,6 +142,11 @@ button{cursor:pointer}
         <div class="aviso" id="avisoResultados" hidden></div>
         <p class="nota" id="notaResultados" hidden>Ao tocar em uma música, você ouve um trecho dela e o app continua com músicas do mesmo estilo.</p>
       </div>
+    </section>
+
+    <section id="vistaDiag" class="bloco" hidden>
+      <div class="titulo"><h2>Diagnóstico</h2><button type="button" id="btnFecharDiag">Fechar</button></div>
+      <pre class="diag" id="diagTexto"></pre>
     </section>
 
     <section id="vistaLista" class="bloco" hidden>
@@ -184,8 +191,22 @@ button{cursor:pointer}
   var estado = {
     aba: "inicio", resultados: [], busca: "",
     fila: [], atual: null, origem: "", querTocar: false, pedido: 0,
-    pulos: 0, reconectou: false, ultimoTempo: 0, paradoDesde: 0
+    pulos: 0, reconectou: false, ultimoTempo: 0, paradoDesde: 0, retomadas: []
   };
+
+  /* Registro dos últimos acontecimentos do player, para descobrir falhas no celular.
+     Abre tocando 5 vezes seguidas no nome do app. */
+  var registro = [];
+  function reg(texto){
+    var d = new Date();
+    var hora = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + "." + Math.floor(d.getMilliseconds() / 100);
+    registro.push(hora + " " + texto);
+    if (registro.length > 60) registro.shift();
+    if (!el("vistaDiag").hidden) mostrarDiag();
+  }
+  function mostrarDiag(){
+    el("diagTexto").textContent = "Versão 5\n" + navigator.userAgent + "\n\n" + (registro.join("\n") || "Nada registrado ainda. Toque em um estilo e volte aqui.");
+  }
 
   function ler(chave, padrao){
     try { var v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch(e){ return padrao; }
@@ -429,6 +450,7 @@ button{cursor:pointer}
     el("abaInicio").setAttribute("aria-selected", aba === "inicio" ? "true" : "false");
     el("abaRecentes").setAttribute("aria-selected", aba === "recentes" ? "true" : "false");
     el("abaFavoritos").setAttribute("aria-selected", aba === "favoritos" ? "true" : "false");
+    el("vistaDiag").hidden = true;
     el("vistaInicio").hidden = aba !== "inicio";
     el("vistaLista").hidden = aba === "inicio";
     if (aba !== "inicio") desenharAba();
@@ -475,12 +497,14 @@ button{cursor:pointer}
   }
 
   function carregarAudio(item){
+    reg("tocar " + (item.t === "m" ? "trecho" : item.g + " " + item.n));
     estado.ultimoTempo = 0;
     estado.paradoDesde = Date.now();
     audio.src = item.t === "m" ? item.previa : item.url;
     audio.load();
     var p = audio.play();
     if (p && p.catch) p.catch(function(erro){
+      reg("play recusado: " + (erro && erro.name));
       if (erro && erro.name === "AbortError") return;
       if (estado.atual === item && estado.querTocar) falhou();
     });
@@ -496,7 +520,8 @@ button{cursor:pointer}
     marcarEstilos();
   }
 
-  function pausar(){
+  function pausar(origem){
+    reg("pausar pedido por " + (typeof origem === "string" ? origem : "botao"));
     estado.querTocar = false;
     audio.pause();
     if (estado.atual && estado.atual.t === "c") { audio.removeAttribute("src"); audio.load(); }
@@ -509,6 +534,7 @@ button{cursor:pointer}
   function falhou(){
     var item = estado.atual;
     if (!item) return;
+    reg("falhou (reconectou=" + estado.reconectou + ", pulos=" + estado.pulos + ")");
     if (item.t === "c" && !estado.reconectou) {
       estado.reconectou = true;
       definirEstado("conectando", "Reconectando…");
@@ -546,6 +572,7 @@ button{cursor:pointer}
   }
 
   audio.addEventListener("playing", function(){
+    reg("playing");
     estado.pulos = 0;
     estado.paradoDesde = 0;
     definirEstado("tocando", textoTocando());
@@ -555,19 +582,39 @@ button{cursor:pointer}
   audio.addEventListener("waiting", function(){
     if (estado.querTocar) { definirEstado("conectando", "Carregando…"); if (!estado.paradoDesde) estado.paradoDesde = Date.now(); }
   });
-  audio.addEventListener("error", function(){ if (estado.querTocar) falhou(); });
+  audio.addEventListener("error", function(){
+    reg("error codigo=" + (audio.error ? audio.error.code : "?"));
+    if (estado.querTocar) falhou();
+  });
+  audio.addEventListener("stalled", function(){ reg("stalled"); });
+  document.addEventListener("visibilitychange", function(){ reg("tela " + document.visibilityState); });
   audio.addEventListener("ended", function(){
+    reg("ended");
     if (!estado.querTocar || !estado.atual) return;
     if (estado.atual.t === "m") continuarNoEstilo(estado.atual);
     else falhou();
   });
-  /* Pausa que não veio do app (ligação, outro app, fone desconectado). */
+  /* Pausa que não veio do app (o celular ou o navegador pausou). Tenta retomar
+     algumas vezes; se o celular insistir em pausar, avisa em vez de ficar mudo. */
+  function desistirDeRetomar(){
+    estado.querTocar = false;
+    definirEstado("erro", "O celular pausou o som. Feche outros apps ou abas com áudio e toque no play.");
+    marcarEstilos();
+  }
   audio.addEventListener("pause", function(){
-    if (estado.querTocar && !audio.ended && audio.readyState >= 2 && audio.currentSrc) {
-      setTimeout(function(){
-        if (estado.querTocar && audio.paused && !audio.ended) { estado.querTocar = false; definirEstado("parado", "Pausado"); marcarEstilos(); }
-      }, 600);
-    }
+    reg("pause do sistema? querTocar=" + estado.querTocar + " rs=" + audio.readyState + " t=" + audio.currentTime.toFixed(1));
+    if (!estado.querTocar || audio.ended || !audio.currentSrc) return;
+    setTimeout(function(){
+      if (!estado.querTocar || !audio.paused || audio.ended) return;
+      var agora = Date.now();
+      estado.retomadas = estado.retomadas.filter(function(t){ return agora - t < 20000; });
+      if (estado.retomadas.length >= 3) { reg("desistiu de retomar"); desistirDeRetomar(); return; }
+      estado.retomadas.push(agora);
+      reg("retomando");
+      definirEstado("conectando", "Retomando…");
+      var p = audio.play();
+      if (p && p.catch) p.catch(function(erro){ reg("retomar recusado: " + (erro && erro.name)); desistirDeRetomar(); });
+    }, 700);
   });
 
   /* Vigia: se o som ficar parado por muitos segundos, age em vez de ficar mudo. */
@@ -603,13 +650,28 @@ button{cursor:pointer}
     if (r) tocar(r, false);
   }
   el("btnPlay").addEventListener("click", tocarOuPausar);
+
+  /* Diagnóstico: 5 toques seguidos no nome do app. */
+  var toquesTitulo = [];
+  document.querySelector(".topo h1").addEventListener("click", function(){
+    var agora = Date.now();
+    toquesTitulo = toquesTitulo.filter(function(t){ return agora - t < 3000; });
+    toquesTitulo.push(agora);
+    if (toquesTitulo.length >= 5) {
+      toquesTitulo = [];
+      el("vistaInicio").hidden = true; el("vistaLista").hidden = true; el("vistaDiag").hidden = false;
+      mostrarDiag(); window.scrollTo(0, 0);
+    }
+  });
+  el("btnFecharDiag").addEventListener("click", function(){ el("vistaDiag").hidden = true; irPara(estado.aba); });
   el("btnAnterior").addEventListener("click", irAnterior);
   el("btnProxima").addEventListener("click", irProxima);
 
   if ("mediaSession" in navigator) {
     var acoes = {
       play: function(){ if (estado.atual && !estado.querTocar) tocarOuPausar(); },
-      pause: pausar, stop: pausar, previoustrack: irAnterior, nexttrack: irProxima
+      pause: function(){ pausar("notificacao"); }, stop: function(){ pausar("notificacao-stop"); },
+      previoustrack: irAnterior, nexttrack: irProxima
     };
     Object.keys(acoes).forEach(function(nome){
       try { navigator.mediaSession.setActionHandler(nome, acoes[nome]); } catch(e){}

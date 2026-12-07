@@ -124,7 +124,7 @@ button{cursor:pointer}
 
   <main class="conteudo">
     <div class="titulo-lista">
-      <h2 id="tituloLista">Rádios de Pagode</h2>
+      <h2 id="tituloLista">Rádios populares</h2>
       <small id="contagem"></small>
     </div>
     <ul class="lista" id="lista"></ul>
@@ -156,7 +156,7 @@ button{cursor:pointer}
 
   var SERVIDORES = ["de1","de2","fi1","nl1","at1"].map(function(s){ return "https://" + s + ".api.radio-browser.info"; });
   var GENEROS = [
-    ["Pagode","pagode"],["Sertanejo","sertanej"],["Forró","forr"],["MPB","mpb"],
+    ["Populares",""],["Pagode","pagode"],["Sertanejo","sertanej"],["Forró","forr"],["MPB","mpb"],
     ["Samba","samba"],["Funk","funk"],["Gospel","gospel"],["Rock","rock"],
     ["Pop","pop"],["Reggae","reggae"],["Flashback","flashback"],["Notícias","news"]
   ];
@@ -236,14 +236,51 @@ button{cursor:pointer}
     return saida;
   }
 
+  /* ---------- Lista embutida (funciona mesmo com o catálogo fora do ar) ---------- */
+  var EMBUTIDAS = {};
+  function semAcento(s){ return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+  function carregarEmbutidas(){
+    return fetch("radios.json").then(function(r){ if (!r.ok) throw new Error("http"); return r.json(); }).then(function(dados){
+      Object.keys(dados).forEach(function(genero){
+        EMBUTIDAS[genero] = dados[genero].map(function(x){
+          return { id: "local:" + x.u, nome: x.n, url: x.u, logo: "", local: "Brasil", tags: genero, cliques: 0, hls: false };
+        });
+      });
+    }).catch(function(){});
+  }
+  function embutidasPara(){
+    if (!estado.busca) return (EMBUTIDAS[GENEROS[estado.genero][0]] || []).slice();
+    var q = semAcento(estado.busca), vistos = {}, saida = [];
+    Object.keys(EMBUTIDAS).forEach(function(genero){
+      var generoBate = semAcento(genero).indexOf(q) >= 0;
+      EMBUTIDAS[genero].forEach(function(r){
+        if (vistos[r.url]) return;
+        if (generoBate || semAcento(r.nome).indexOf(q) >= 0) { vistos[r.url] = true; saida.push(r); }
+      });
+    });
+    return saida;
+  }
+  function juntar(base, extras){
+    var urls = {}; base.forEach(function(r){ urls[r.url] = true; });
+    return base.concat(extras.filter(function(r){ return !urls[r.url]; }));
+  }
+  function tituloAtual(){
+    if (estado.busca) return "Resultados para \u201c" + estado.busca + "\u201d";
+    var g = GENEROS[estado.genero][0];
+    return g === "Populares" ? "Rádios populares" : "Rádios de " + g;
+  }
+
   function carregar(){
     var pedido = ++estado.pedido;
     lista.textContent = "";
     el("contagem").textContent = "";
-    mostrarAviso("Buscando rádios…");
+    var base = embutidasPara();
+    estado.radios = base;
+    if (base.length) { el("tituloLista").textContent = tituloAtual(); desenhar(); }
+    else mostrarAviso("Buscando rádios…");
     var consulta;
     if (estado.busca) {
-      el("tituloLista").textContent = "Resultados para “" + estado.busca + "”";
+      el("tituloLista").textContent = tituloAtual();
       consulta = Promise.all([
         consultar("/json/stations/search", com({ name: estado.busca })),
         consultar("/json/stations/search", com({ tag: estado.busca })),
@@ -251,12 +288,12 @@ button{cursor:pointer}
       ]).then(function(r){ return r[0].concat(r[1], r[2]); });
     } else {
       var g = GENEROS[estado.genero];
-      el("tituloLista").textContent = "Rádios de " + g[0];
-      consulta = consultar("/json/stations/search", com({ tag: g[1] }));
+      el("tituloLista").textContent = tituloAtual();
+      consulta = consultar("/json/stations/search", g[1] ? com({ tag: g[1] }) : com({}));
     }
     consulta.then(function(brutas){
-      if (pedido !== estado.pedido) return;
-      estado.radios = filtrar(brutas);
+      if (pedido !== estado.pedido || estado.aba !== "explorar") return;
+      estado.radios = juntar(base, filtrar(brutas));
       desenhar();
       if (!estado.radios.length) {
         mostrarAviso(estado.busca
@@ -264,7 +301,8 @@ button{cursor:pointer}
           : "Nenhuma rádio encontrada neste gênero. Desmarque “só rádios do Brasil” para ver mais opções.");
       }
     }).catch(function(){
-      if (pedido !== estado.pedido) return;
+      if (pedido !== estado.pedido || base.length) return;
+      if (estado.busca) { mostrarAviso("Nenhuma rádio encontrada na lista do app, e o catálogo online não respondeu agora. Tente outro nome ou escolha um gênero."); return; }
       mostrarAviso("Não foi possível falar com o catálogo de rádios. Confira sua internet.", "Tentar de novo", carregar);
     });
   }
@@ -477,7 +515,7 @@ button{cursor:pointer}
   el("abaExplorar").addEventListener("click", function(){
     irPara("explorar");
     if (estado.radios.length) {
-      el("tituloLista").textContent = estado.busca ? "Resultados para “" + estado.busca + "”" : "Rádios de " + GENEROS[estado.genero][0];
+      el("tituloLista").textContent = tituloAtual();
       desenhar();
     } else carregar();
   });
@@ -490,7 +528,7 @@ button{cursor:pointer}
     mostrarNoPlayer(ultima);
     definirEstado("parado", "Última rádio ouvida. Toque no play.");
   }
-  carregar();
+  carregarEmbutidas().then(carregar);
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register("sw.js").catch(function(){});

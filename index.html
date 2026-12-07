@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Play Music">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#17121f">
+<title>Play Music</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Plano: app de uma coluna para celular. Topo fixo com busca e gêneros,
+   lista de rádios rolando no meio, player fixo no rodapé. Tema único, noturno. */
+:root{
+  color-scheme:dark;
+  --fundo:#17121f;
+  --painel:#221a2e;
+  --painel-2:#2d2340;
+  --linha:#3a2f4f;
+  --texto:#f4eef8;
+  --suave:#a99bb9;
+  --destaque:#ffa23f;
+  --destaque-texto:#2a1700;
+  --ao-vivo:#4fd6b0;
+  --erro:#ff8585;
+  --display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --corpo:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--fundo);color:var(--texto);font-family:var(--corpo);font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--destaque);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.app{max-width:640px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+
+/* Topo */
+.topo{position:sticky;top:0;z-index:5;background:var(--fundo);padding:calc(14px + env(safe-area-inset-top)) 16px 10px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--linha)}
+.marca{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.marca h1{font-family:var(--display);font-weight:800;font-size:26px;letter-spacing:-.02em;margin:0}
+.marca h1 span{color:var(--destaque)}
+.abas{display:flex;gap:4px;background:var(--painel);border-radius:999px;padding:4px}
+.abas button{border:0;background:transparent;border-radius:999px;padding:7px 14px;font-weight:600;font-size:14px;color:var(--suave)}
+.abas button[aria-selected="true"]{background:var(--painel-2);color:var(--texto)}
+.busca{display:flex;gap:8px}
+.busca input{flex:1;min-width:0;background:var(--painel);border:1px solid var(--linha);border-radius:12px;padding:12px 14px}
+.busca input::placeholder{color:var(--suave)}
+.busca button{border:0;border-radius:12px;background:var(--destaque);color:var(--destaque-texto);font-weight:700;padding:0 16px}
+.generos{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px 2px;scrollbar-width:none}
+.generos::-webkit-scrollbar{display:none}
+.generos button{flex:none;border:1px solid var(--linha);background:transparent;border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px;color:var(--suave)}
+.generos button[aria-pressed="true"]{background:var(--destaque);border-color:var(--destaque);color:var(--destaque-texto)}
+.opcao{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--suave)}
+.opcao input{width:18px;height:18px;accent-color:var(--destaque)}
+
+/* Lista */
+.conteudo{flex:1;padding:14px 16px}
+.titulo-lista{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 10px}
+.titulo-lista h2{font-family:var(--display);font-weight:600;font-size:19px;margin:0;text-wrap:balance}
+.titulo-lista small{color:var(--suave);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.radio{display:flex;align-items:center;gap:6px;background:var(--painel);border:1px solid transparent;border-radius:14px}
+.radio.tocando{border-color:var(--destaque);background:var(--painel-2)}
+.radio .tocar{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;background:transparent;border:0;padding:10px 4px 10px 10px;border-radius:14px}
+.selo{flex:none;width:46px;height:46px;border-radius:10px;background:var(--painel-2);display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:18px;color:var(--destaque);overflow:hidden}
+.selo img{width:100%;height:100%;object-fit:cover}
+.info{min-width:0;display:flex;flex-direction:column;gap:2px}
+.info b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info span{font-size:13px;color:var(--suave);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fav{flex:none;width:46px;height:46px;border:0;background:transparent;border-radius:12px;display:grid;place-items:center;color:var(--suave)}
+.fav[aria-pressed="true"]{color:var(--destaque)}
+.fav svg{width:22px;height:22px}
+.aviso{background:var(--painel);border-radius:14px;padding:22px 18px;color:var(--suave);display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.aviso b{color:var(--texto)}
+.aviso button{border:0;border-radius:10px;background:var(--destaque);color:var(--destaque-texto);font-weight:700;padding:10px 16px}
+.rodape-nota{color:var(--suave);font-size:12px;margin:18px 0 0}
+.rodape-nota a{color:inherit}
+
+/* Player */
+.player{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--painel-2);border-top:1px solid var(--linha);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.player-dentro{max-width:608px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.player .info{flex:1}
+.estado{display:flex;align-items:center;gap:6px}
+.ponto{flex:none;width:8px;height:8px;border-radius:50%;background:var(--suave)}
+.player[data-estado="tocando"] .ponto{background:var(--ao-vivo);animation:pulso 1.6s ease-in-out infinite}
+.player[data-estado="conectando"] .ponto{background:var(--destaque);animation:pulso .8s ease-in-out infinite}
+.player[data-estado="erro"] .ponto{background:var(--erro)}
+.player[data-estado="erro"] .estado span{color:var(--erro)}
+@keyframes pulso{50%{opacity:.35}}
+.controles{flex:none;display:flex;align-items:center;gap:4px}
+.controles button{border:0;background:transparent;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--texto)}
+.controles button svg{width:22px;height:22px}
+.controles #btnPlay{width:52px;height:52px;background:var(--destaque);color:var(--destaque-texto)}
+.controles #btnPlay svg{width:26px;height:26px}
+.controles button:disabled{opacity:.4;cursor:default}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <div class="marca">
+      <h1>Play <span>Music</span></h1>
+      <div class="abas" role="tablist" aria-label="Seções">
+        <button id="abaExplorar" role="tab" aria-selected="true">Explorar</button>
+        <button id="abaFavoritas" role="tab" aria-selected="false">Favoritas</button>
+      </div>
+    </div>
+    <form class="busca" id="formBusca">
+      <input id="campoBusca" type="search" placeholder="Nome da rádio, gênero ou cidade" autocomplete="off" aria-label="Buscar rádios">
+      <button type="submit">Buscar</button>
+    </form>
+    <div class="generos" id="generos" aria-label="Gêneros"></div>
+    <label class="opcao" for="soBrasil"><input type="checkbox" id="soBrasil" checked> Mostrar só rádios do Brasil</label>
+  </header>
+
+  <main class="conteudo">
+    <div class="titulo-lista">
+      <h2 id="tituloLista">Rádios de Pagode</h2>
+      <small id="contagem"></small>
+    </div>
+    <ul class="lista" id="lista"></ul>
+    <div class="aviso" id="aviso"><span>Buscando rádios…</span></div>
+    <p class="rodape-nota">As rádios vêm do catálogo aberto <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>. Cada emissora transmite a própria programação.</p>
+  </main>
+</div>
+
+<footer class="player" id="player" data-estado="parado">
+  <div class="player-dentro">
+    <div class="selo" id="playerSelo">♪</div>
+    <div class="info">
+      <b id="playerNome">Nenhuma rádio tocando</b>
+      <div class="estado"><i class="ponto"></i><span id="playerEstado">Toque em uma rádio para ouvir</span></div>
+    </div>
+    <div class="controles">
+      <button id="btnAnterior" aria-label="Rádio anterior" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button id="btnPlay" aria-label="Tocar" disabled><svg id="iconePlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+      <button id="btnProxima" aria-label="Próxima rádio" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    </div>
+  </div>
+</footer>
+
+<audio id="audio" preload="none"></audio>
+
+<script>
+(function(){
+  "use strict";
+
+  var SERVIDORES = ["de1","de2","fi1","nl1","at1"].map(function(s){ return "https://" + s + ".api.radio-browser.info"; });
+  var GENEROS = [
+    ["Pagode","pagode"],["Sertanejo","sertanej"],["Forró","forr"],["MPB","mpb"],
+    ["Samba","samba"],["Funk","funk"],["Gospel","gospel"],["Rock","rock"],
+    ["Pop","pop"],["Reggae","reggae"],["Flashback","flashback"],["Notícias","news"]
+  ];
+  var PAGINA_SEGURA = location.protocol === "https:";
+
+  var el = function(id){ return document.getElementById(id); };
+  var audio = el("audio"), lista = el("lista"), aviso = el("aviso");
+  var estado = { aba:"explorar", genero:0, busca:"", radios:[], atual:null, querTocar:false, pedido:0 };
+
+  /* ---------- Armazenamento (favoritas e última rádio) ---------- */
+  function ler(chave, padrao){
+    try { var v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch(e){ return padrao; }
+  }
+  function gravar(chave, valor){
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch(e){}
+  }
+  var favoritas = ler("pm_favoritas", []);
+  function ehFavorita(id){ return favoritas.some(function(f){ return f.id === id; }); }
+
+  /* ---------- Catálogo ---------- */
+  function consultar(caminho, params){
+    var qs = Object.keys(params).map(function(k){ return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+    var i = 0;
+    function tentar(){
+      if (i >= SERVIDORES.length) return Promise.reject(new Error("sem servidor"));
+      var base = SERVIDORES[i];
+      var ctrl = new AbortController();
+      var relogio = setTimeout(function(){ ctrl.abort(); }, 8000);
+      return fetch(base + caminho + "?" + qs, { signal: ctrl.signal })
+        .then(function(r){ clearTimeout(relogio); if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+        .then(function(dados){
+          if (i > 0) { SERVIDORES.unshift(SERVIDORES.splice(i,1)[0]); }
+          return dados;
+        })
+        .catch(function(){ clearTimeout(relogio); i++; return tentar(); });
+    }
+    return tentar();
+  }
+
+  function parametrosBase(){
+    var p = { hidebroken:"true", order:"clickcount", reverse:"true", limit:"80" };
+    if (el("soBrasil").checked) p.countrycode = "BR";
+    if (PAGINA_SEGURA) p.is_https = "true";
+    return p;
+  }
+  function com(extra){
+    var p = parametrosBase();
+    Object.keys(extra).forEach(function(k){ p[k] = extra[k]; });
+    return p;
+  }
+
+  function simplificar(s){
+    var url = s.url_resolved || s.url || "";
+    return {
+      id: s.stationuuid,
+      nome: (s.name || "Rádio sem nome").trim(),
+      url: url,
+      logo: s.favicon || "",
+      local: [s.state, s.country].filter(Boolean).join(", "),
+      tags: (s.tags || "").split(",").map(function(t){ return t.trim(); }).filter(Boolean).slice(0,2).join(" · "),
+      cliques: s.clickcount || 0,
+      hls: !!s.hls
+    };
+  }
+  var tocaHls = !!audio.canPlayType("application/vnd.apple.mpegurl");
+  function filtrar(brutas){
+    var vistos = {}, saida = [];
+    brutas.forEach(function(b){
+      var r = simplificar(b);
+      if (!r.id || !r.url || vistos[r.id]) return;
+      if (PAGINA_SEGURA && r.url.indexOf("https:") !== 0) return;
+      if (r.hls && !tocaHls) return;
+      vistos[r.id] = true;
+      saida.push(r);
+    });
+    saida.sort(function(a,b){ return b.cliques - a.cliques; });
+    return saida;
+  }
+
+  function carregar(){
+    var pedido = ++estado.pedido;
+    lista.textContent = "";
+    el("contagem").textContent = "";
+    mostrarAviso("Buscando rádios…");
+    var consulta;
+    if (estado.busca) {
+      el("tituloLista").textContent = "Resultados para “" + estado.busca + "”";
+      consulta = Promise.all([
+        consultar("/json/stations/search", com({ name: estado.busca })),
+        consultar("/json/stations/search", com({ tag: estado.busca })),
+        consultar("/json/stations/search", com({ state: estado.busca }))
+      ]).then(function(r){ return r[0].concat(r[1], r[2]); });
+    } else {
+      var g = GENEROS[estado.genero];
+      el("tituloLista").textContent = "Rádios de " + g[0];
+      consulta = consultar("/json/stations/search", com({ tag: g[1] }));
+    }
+    consulta.then(function(brutas){
+      if (pedido !== estado.pedido) return;
+      estado.radios = filtrar(brutas);
+      desenhar();
+      if (!estado.radios.length) {
+        mostrarAviso(estado.busca
+          ? "Nenhuma rádio encontrada. A busca funciona por nome da rádio, gênero ou cidade. Desmarque “só rádios do Brasil” para ver emissoras de outros países."
+          : "Nenhuma rádio encontrada neste gênero. Desmarque “só rádios do Brasil” para ver mais opções.");
+      }
+    }).catch(function(){
+      if (pedido !== estado.pedido) return;
+      mostrarAviso("Não foi possível falar com o catálogo de rádios. Confira sua internet.", "Tentar de novo", carregar);
+    });
+  }
+
+  /* ---------- Tela ---------- */
+  function mostrarAviso(texto, botao, acao){
+    aviso.textContent = "";
+    aviso.hidden = false;
+    var s = document.createElement("span"); s.textContent = texto; aviso.appendChild(s);
+    if (botao) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = botao;
+      b.addEventListener("click", acao); aviso.appendChild(b);
+    }
+  }
+
+  function selo(destino, radio){
+    destino.textContent = "";
+    var letra = (radio.nome.replace(/^r[aá]dio\s+/i, "").charAt(0) || "♪").toUpperCase();
+    if (radio.logo && !(PAGINA_SEGURA && radio.logo.indexOf("https:") !== 0)) {
+      var img = new Image();
+      img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+      img.onerror = function(){ destino.textContent = letra; };
+      img.src = radio.logo;
+      destino.appendChild(img);
+    } else {
+      destino.textContent = letra;
+    }
+  }
+
+  var ESTRELA_CHEIA = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z"/></svg>';
+  var ESTRELA_VAZIA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z"/></svg>';
+
+  function desenhar(){
+    var radios = estado.aba === "favoritas" ? favoritas : estado.radios;
+    lista.textContent = "";
+    aviso.hidden = true;
+    el("contagem").textContent = radios.length ? radios.length + (radios.length === 1 ? " rádio" : " rádios") : "";
+    if (estado.aba === "favoritas") {
+      el("tituloLista").textContent = "Suas favoritas";
+      if (!radios.length) mostrarAviso("Você ainda não tem favoritas. Toque na estrela ao lado de uma rádio para guardar aqui.");
+    }
+    radios.forEach(function(r){
+      var li = document.createElement("li");
+      li.className = "radio" + (estado.atual && estado.atual.id === r.id ? " tocando" : "");
+      li.dataset.id = r.id;
+
+      var tocar = document.createElement("button");
+      tocar.type = "button"; tocar.className = "tocar";
+      tocar.setAttribute("aria-label", "Tocar " + r.nome);
+      var s = document.createElement("div"); s.className = "selo"; selo(s, r);
+      var info = document.createElement("div"); info.className = "info";
+      var nome = document.createElement("b"); nome.textContent = r.nome;
+      var sub = document.createElement("span"); sub.textContent = [r.local, r.tags].filter(Boolean).join(" · ") || "Rádio online";
+      info.appendChild(nome); info.appendChild(sub);
+      tocar.appendChild(s); tocar.appendChild(info);
+      tocar.addEventListener("click", function(){ tocarRadio(r); });
+
+      var fav = document.createElement("button");
+      fav.type = "button"; fav.className = "fav";
+      var marcada = ehFavorita(r.id);
+      fav.setAttribute("aria-pressed", marcada ? "true" : "false");
+      fav.setAttribute("aria-label", (marcada ? "Tirar das favoritas: " : "Guardar nas favoritas: ") + r.nome);
+      fav.innerHTML = marcada ? ESTRELA_CHEIA : ESTRELA_VAZIA;
+      fav.addEventListener("click", function(){ alternarFavorita(r); });
+
+      li.appendChild(tocar); li.appendChild(fav);
+      lista.appendChild(li);
+    });
+    atualizarControles();
+  }
+
+  function alternarFavorita(r){
+    if (ehFavorita(r.id)) favoritas = favoritas.filter(function(f){ return f.id !== r.id; });
+    else favoritas.unshift(r);
+    gravar("pm_favoritas", favoritas);
+    desenhar();
+  }
+
+  /* ---------- Player ---------- */
+  function definirEstado(tipo, texto){
+    el("player").dataset.estado = tipo;
+    el("playerEstado").textContent = texto;
+    var tocando = tipo === "tocando" || tipo === "conectando";
+    el("iconePlay").innerHTML = tocando ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+    el("btnPlay").setAttribute("aria-label", tocando ? "Pausar" : "Tocar");
+    if ("mediaSession" in navigator) {
+      try { navigator.mediaSession.playbackState = tocando ? "playing" : "paused"; } catch(e){}
+    }
+  }
+
+  function mostrarNoPlayer(r){
+    estado.atual = r;
+    el("playerNome").textContent = r.nome;
+    selo(el("playerSelo"), r);
+    gravar("pm_ultima", r);
+    Array.prototype.forEach.call(lista.children, function(li){
+      li.classList.toggle("tocando", li.dataset.id === r.id);
+    });
+    atualizarControles();
+    if ("mediaSession" in navigator && window.MediaMetadata) {
+      var meta = { title: r.nome, artist: r.local || "Rádio online", album: "Play Music" };
+      if (r.logo && r.logo.indexOf("https:") === 0) meta.artwork = [{ src: r.logo }];
+      try { navigator.mediaSession.metadata = new MediaMetadata(meta); } catch(e){}
+    }
+  }
+
+  function tocarRadio(r){
+    mostrarNoPlayer(r);
+    estado.querTocar = true;
+    definirEstado("conectando", "Conectando…");
+    audio.src = r.url;
+    audio.load();
+    var p = audio.play();
+    if (p && p.catch) p.catch(function(erro){
+      if (erro && erro.name === "AbortError") return;
+      if (estado.atual === r && estado.querTocar) falhou();
+    });
+    /* Avisa o catálogo que a rádio foi ouvida (pedido das regras de uso dele). */
+    fetch(SERVIDORES[0] + "/json/url/" + encodeURIComponent(r.id)).catch(function(){});
+  }
+
+  function pausar(){
+    estado.querTocar = false;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    definirEstado("parado", "Pausada");
+  }
+
+  function falhou(){
+    estado.querTocar = false;
+    definirEstado("erro", "Esta rádio não respondeu. Tente outra.");
+  }
+
+  function vizinha(passo){
+    var radios = estado.aba === "favoritas" ? favoritas : estado.radios;
+    if (!radios.length || !estado.atual) return null;
+    var i = radios.findIndex(function(r){ return r.id === estado.atual.id; });
+    if (i < 0) return passo > 0 ? radios[0] : radios[radios.length - 1];
+    return radios[(i + passo + radios.length) % radios.length];
+  }
+
+  function atualizarControles(){
+    var radios = estado.aba === "favoritas" ? favoritas : estado.radios;
+    el("btnPlay").disabled = !estado.atual;
+    var semVizinha = !estado.atual || radios.length < 2;
+    el("btnAnterior").disabled = semVizinha;
+    el("btnProxima").disabled = semVizinha;
+  }
+
+  audio.addEventListener("playing", function(){ definirEstado("tocando", "Ao vivo"); });
+  audio.addEventListener("waiting", function(){ if (estado.querTocar) definirEstado("conectando", "Carregando…"); });
+  audio.addEventListener("error", function(){ if (estado.querTocar) falhou(); });
+  audio.addEventListener("ended", function(){ if (estado.querTocar && estado.atual) tocarRadio(estado.atual); });
+
+  el("btnPlay").addEventListener("click", function(){
+    if (!estado.atual) return;
+    if (estado.querTocar) pausar(); else tocarRadio(estado.atual);
+  });
+  el("btnAnterior").addEventListener("click", function(){ var r = vizinha(-1); if (r) tocarRadio(r); });
+  el("btnProxima").addEventListener("click", function(){ var r = vizinha(1); if (r) tocarRadio(r); });
+
+  if ("mediaSession" in navigator) {
+    var acoes = {
+      play: function(){ if (estado.atual) tocarRadio(estado.atual); },
+      pause: pausar,
+      stop: pausar,
+      previoustrack: function(){ var r = vizinha(-1); if (r) tocarRadio(r); },
+      nexttrack: function(){ var r = vizinha(1); if (r) tocarRadio(r); }
+    };
+    Object.keys(acoes).forEach(function(nome){
+      try { navigator.mediaSession.setActionHandler(nome, acoes[nome]); } catch(e){}
+    });
+  }
+
+  /* ---------- Controles do topo ---------- */
+  var caixaGeneros = el("generos");
+  GENEROS.forEach(function(g, i){
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = g[0];
+    b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    b.addEventListener("click", function(){
+      estado.genero = i; estado.busca = ""; el("campoBusca").value = "";
+      marcarGenero(); irPara("explorar"); carregar();
+    });
+    caixaGeneros.appendChild(b);
+  });
+  function marcarGenero(){
+    Array.prototype.forEach.call(caixaGeneros.children, function(b, i){
+      b.setAttribute("aria-pressed", !estado.busca && i === estado.genero ? "true" : "false");
+    });
+  }
+
+  el("formBusca").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    estado.busca = el("campoBusca").value.trim();
+    marcarGenero(); irPara("explorar"); carregar();
+    el("campoBusca").blur();
+  });
+  el("soBrasil").addEventListener("change", function(){
+    gravar("pm_so_brasil", el("soBrasil").checked);
+    if (estado.aba === "explorar") carregar();
+  });
+
+  function irPara(aba){
+    estado.aba = aba;
+    el("abaExplorar").setAttribute("aria-selected", aba === "explorar" ? "true" : "false");
+    el("abaFavoritas").setAttribute("aria-selected", aba === "favoritas" ? "true" : "false");
+  }
+  el("abaExplorar").addEventListener("click", function(){
+    irPara("explorar");
+    if (estado.radios.length) {
+      el("tituloLista").textContent = estado.busca ? "Resultados para “" + estado.busca + "”" : "Rádios de " + GENEROS[estado.genero][0];
+      desenhar();
+    } else carregar();
+  });
+  el("abaFavoritas").addEventListener("click", function(){ estado.pedido++; irPara("favoritas"); desenhar(); });
+
+  /* ---------- Início ---------- */
+  el("soBrasil").checked = ler("pm_so_brasil", true) !== false;
+  var ultima = ler("pm_ultima", null);
+  if (ultima && ultima.id && ultima.url) {
+    mostrarNoPlayer(ultima);
+    definirEstado("parado", "Última rádio ouvida. Toque no play.");
+  }
+  carregar();
+
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>
